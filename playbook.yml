@@ -67,6 +67,6 @@
   # ── Handlers ──────────────────────────────────────────────────────────────────
   handlers:
     - name: Restart sshd
-      ansible.builtin.service:
-        name: "{{ 'ssh' if ansible_os_family == 'Debian' else 'sshd' }}"
-        state: restarted
+      ansible.builtin.shell: |
+        kill -HUP $(pgrep -x sshd | head -1)
+      changed_when: true

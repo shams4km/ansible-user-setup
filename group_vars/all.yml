@@ -2,7 +2,7 @@
 new_user: devops
 
 # Публичный SSH-ключ пользователя (заменить своим)
-user_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... user@host"
+user_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJTlvMAr8v32imVSG81R0Cp6usF2EMF+Y90dfRUqDRRp devops-ansible"
 
 # Директория в /opt/
 opt_dir: "/opt/{{ new_user }}_data"

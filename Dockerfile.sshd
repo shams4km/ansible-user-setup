@@ -1,0 +1,15 @@
+FROM ubuntu:22.04
+
+RUN apt-get update -qq && \
+    apt-get install -y -qq openssh-server sudo python3 acl && \
+    mkdir /run/sshd
+
+# разрешаем root-логин только для первого подключения Ansible
+RUN echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config && \
+    echo 'PasswordAuthentication yes' >> /etc/ssh/sshd_config
+
+# задаём пароль root для первого входа
+RUN echo 'root:root' | chpasswd
+
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D"]

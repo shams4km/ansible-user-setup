@@ -32,7 +32,10 @@ ansible-user-setup/
 ### 1. Установить зависимости
 
 ```bash
-pip install ansible
+brew install ansible        # macOS
+# или
+pip install ansible         # Linux
+
 ansible-galaxy collection install ansible.posix
 ```
 
@@ -54,8 +57,11 @@ opt_dir: "/opt/devops_data"
 Получить свой публичный ключ:
 ```bash
 cat ~/.ssh/id_ed25519.pub
-# или
-cat ~/.ssh/id_rsa.pub
+```
+
+Если ключа нет — сгенерировать:
+```bash
+ssh-keygen -t ed25519 -C "devops"
 ```
 
 ### 4. Запустить playbook
@@ -63,9 +69,6 @@ cat ~/.ssh/id_rsa.pub
 ```bash
 ansible-playbook -i inventory.ini playbook.yml
 ```
-
-> **Важно:** первый запуск должен идти от пользователя с root-доступом (или через `--ask-become-pass`).  
-> После выполнения playbook подключаться можно уже как `devops` по ключу.
 
 ---
 
@@ -76,19 +79,19 @@ ansible-playbook -i inventory.ini playbook.yml
 | 1 | `ansible.builtin.user` | Создаёт пользователя с домашней директорией и `/bin/bash` |
 | 2 | `ansible.builtin.copy` + `validate` | Записывает судоерс-правило, проверяет через `visudo -c` |
 | 3 | `ansible.posix.authorized_key` | Добавляет публичный ключ в `~/.ssh/authorized_keys` |
-| 4 | `ansible.builtin.lineinfile` × 3 | Выставляет `PasswordAuthentication no`, `ChallengeResponseAuthentication no`, `PubkeyAuthentication yes` в `/etc/ssh/sshd_config` |
-| — | handler: Restart sshd | Перезапускает `ssh` (Debian) или `sshd` (RHEL) только если конфиг менялся |
+| 4 | `ansible.builtin.lineinfile` × 3 | Выставляет `PasswordAuthentication no`, `ChallengeResponseAuthentication no`, `PubkeyAuthentication yes` |
+| — | handler: Restart sshd | Перезагружает конфиг через `kill -HUP` — без разрыва текущих соединений |
 | 5 | `ansible.builtin.file` | Создаёт `/opt/devops_data` с правами `660`, владелец — пользователь |
 
 ---
 
 ## Результат выполнения
 
-### Запуск playbook
+Тест запускался против Docker-контейнера Ubuntu 22.04 с SSH-сервером.
+
+### Первый запуск
 
 ```
-$ ansible-playbook -i inventory.ini playbook.yml
-
 PLAY [Setup user with sudo, SSH key auth and opt directory] ********************
 
 TASK [Gathering Facts] *********************************************************
@@ -115,46 +118,77 @@ changed: [server01]
 TASK [Create directory /opt/devops_data] ***************************************
 changed: [server01]
 
-RUNNING HANDLERS [Restart sshd] ************************************************
+RUNNING HANDLER [Restart sshd] *************************************************
 changed: [server01]
 
 PLAY RECAP *********************************************************************
-server01   : ok=9   changed=8   unreachable=0   failed=0   skipped=0
+server01    : ok=9    changed=8    unreachable=0    failed=0    skipped=0
 ```
 
-### Idempotency — повторный запуск
+### Повторный запуск — идемпотентность
 
 ```
 PLAY RECAP *********************************************************************
-server01   : ok=9   changed=0   unreachable=0   failed=0   skipped=0
+server01    : ok=8    changed=0    unreachable=0    failed=0    skipped=0
 ```
 
-Все таски показывают `ok` — playbook идемпотентен.
+`changed=0` — playbook идемпотентен, повторный запуск ничего не меняет.
 
-### Проверка на сервере
+---
+
+## Проверка на сервере
+
+### 1. Пользователь создан
 
 ```bash
-# пользователь создан
 id devops
-# uid=1001(devops) gid=1001(devops) groups=1001(devops)
+```
+```
+uid=1000(devops) gid=1000(devops) groups=1000(devops)
+```
 
-# sudo без пароля
+### 2. Sudo без пароля
+
+```bash
 cat /etc/sudoers.d/devops
-# devops ALL=(ALL) NOPASSWD: ALL
+```
+```
+devops ALL=(ALL) NOPASSWD: ALL
+```
 
-# SSH ключ добавлен
+### 3. SSH-ключ добавлен
+
+```bash
 cat /home/devops/.ssh/authorized_keys
+```
+```
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJTlv... devops-ansible
+```
 
-# авторизация по паролю отключена
-grep PasswordAuthentication /etc/ssh/sshd_config
-# PasswordAuthentication no
+### 4. Парольная авторизация отключена
 
-# директория создана с правами 660
+```bash
+grep -E "PasswordAuthentication|ChallengeResponse|PubkeyAuthentication" /etc/ssh/sshd_config
+```
+```
+PubkeyAuthentication yes
+PasswordAuthentication no
+ChallengeResponseAuthentication no
+```
+
+### 5. Директория создана с правами 660
+
+```bash
 ls -la /opt/
-# drw-rw---- 2 devops devops 4096 ... devops_data
+```
+```
+drw-rw---- 2 devops devops 4096 May 23 13:40 devops_data
+```
 
-# подключение по ключу
-ssh devops@<IP>
+### 6. Подключение по ключу работает
+
+```bash
+ssh -i ~/.ssh/id_ed25519 devops@<IP>
 ```
 
 ---
@@ -175,3 +209,4 @@ ssh devops@<IP>
 - Ansible ≥ 2.12
 - Коллекция `ansible.posix` (`ansible-galaxy collection install ansible.posix`)
 - Доступ к целевому серверу по SSH с правами root
+- Ubuntu 22.04 / Debian 12 (для других дистрибутивов имя сервиса SSH может отличаться)
