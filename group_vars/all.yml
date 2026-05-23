@@ -1,0 +1,11 @@
+# ── Настройки создаваемого пользователя ───────────────────────────────────────
+new_user: devops
+
+# Публичный SSH-ключ пользователя (заменить своим)
+user_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... user@host"
+
+# Директория в /opt/
+opt_dir: "/opt/{{ new_user }}_data"
+
+# ── Настройки SSH-демона ───────────────────────────────────────────────────────
+sshd_config_path: /etc/ssh/sshd_config

@@ -1,0 +1,72 @@
+---
+- name: Setup user with sudo, SSH key auth and opt directory
+  hosts: target
+  become: true
+
+  tasks:
+
+    # ── 1. Создание пользователя ───────────────────────────────────────────────
+    - name: Create user {{ new_user }}
+      ansible.builtin.user:
+        name: "{{ new_user }}"
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    # ── 2. Права sudo без пароля ───────────────────────────────────────────────
+    - name: Grant passwordless sudo to {{ new_user }}
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/{{ new_user }}"
+        content: "{{ new_user }} ALL=(ALL) NOPASSWD: ALL\n"
+        mode: "0440"
+        validate: "visudo -cf %s"
+
+    # ── 3. SSH-авторизация по ключу ────────────────────────────────────────────
+    - name: Add SSH public key for {{ new_user }}
+      ansible.posix.authorized_key:
+        user: "{{ new_user }}"
+        key: "{{ user_public_key }}"
+        state: present
+        exclusive: false
+
+    # ── 4. Отключить авторизацию по паролю в SSH ──────────────────────────────
+    - name: Disable SSH password authentication
+      ansible.builtin.lineinfile:
+        path: "{{ sshd_config_path }}"
+        regexp: "^#?PasswordAuthentication"
+        line: "PasswordAuthentication no"
+        state: present
+        backup: true
+      notify: Restart sshd
+
+    - name: Disable ChallengeResponseAuthentication
+      ansible.builtin.lineinfile:
+        path: "{{ sshd_config_path }}"
+        regexp: "^#?ChallengeResponseAuthentication"
+        line: "ChallengeResponseAuthentication no"
+        state: present
+      notify: Restart sshd
+
+    - name: Ensure PubkeyAuthentication is enabled
+      ansible.builtin.lineinfile:
+        path: "{{ sshd_config_path }}"
+        regexp: "^#?PubkeyAuthentication"
+        line: "PubkeyAuthentication yes"
+        state: present
+      notify: Restart sshd
+
+    # ── 5. Директория в /opt/ с правами 660 ───────────────────────────────────
+    - name: Create directory {{ opt_dir }}
+      ansible.builtin.file:
+        path: "{{ opt_dir }}"
+        state: directory
+        owner: "{{ new_user }}"
+        group: "{{ new_user }}"
+        mode: "0660"
+
+  # ── Handlers ──────────────────────────────────────────────────────────────────
+  handlers:
+    - name: Restart sshd
+      ansible.builtin.service:
+        name: "{{ 'ssh' if ansible_os_family == 'Debian' else 'sshd' }}"
+        state: restarted
